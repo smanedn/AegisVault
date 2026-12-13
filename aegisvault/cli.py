@@ -76,6 +76,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_rules = sub.add_parser("rules", help="List all built-in AegisVault resilience audit rules.")
     p_rules.add_argument("-f", "--format", choices=("terminal", "json"), default="terminal", help="Output format.")
 
+    # ui
+    p_ui = sub.add_parser("ui", help="Launch the interactive Configuration & Settings UI.")
+    p_ui.add_argument("-c", "--config", default=None, help="Optional path to aegisvault.toml to open on startup.")
+
     return parser
 
 
@@ -258,6 +262,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_init_config(args)
         if args.command == "rules":
             return _cmd_rules(args)
+        if args.command == "ui":
+            from .ui import launch_ui
+
+            return launch_ui(args.config)
         parser.print_help()
         return 1
     except (FileNotFoundError, ValueError) as exc:

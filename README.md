@@ -46,29 +46,31 @@ Almost nobody tests their restores until an incident happens. AegisVault ships w
 
 Requires **Python 3.11+** (tested on Python 3.12) and **zero packages**.
 
-### One-Command Runner (Default Config)
+### Configuration & Settings UI + One-Command Runner
 
-Use the included runner scripts to start AegisVault immediately. If `aegisvault.toml` exists in the repository root, it is used automatically; otherwise the runner falls back to the bundled multi-backend demo configuration (`tests/fixtures/sample_aegisvault.toml`):
+Launching the runner script **with no arguments** opens the built-in **AegisVault Configuration & Settings UI** (`tkinter` / `ttk`, with an automatic interactive terminal fallback on headless Linux servers). From the UI you can edit audit settings, RPO/restore thresholds, add or modify backup targets (`restic`, `borg`, `pbs`, `rsync`), save `aegisvault.toml`, run live/offline audits, execute sandbox restore drills, verify the SHA-256 ledger, and export reports.
+
+If `aegisvault.toml` exists in the repository root, it is loaded automatically; otherwise the bundled multi-backend demo configuration (`tests/fixtures/sample_aegisvault.toml`) is loaded so you can try everything immediately.
 
 ```bash
 # Cross-platform (Windows, Linux, macOS)
-python run.py
-python run.py audit --format markdown
+python run.py                                  # Launch Configuration & Settings UI
+python run.py audit --format markdown          # Run CLI audit directly
 python run.py verify-restore --target app-restic
 python run.py init-config
 ```
 
 ```powershell
 # Windows CMD / PowerShell (no ExecutionPolicy changes needed)
-.\run.bat
-.\run.bat audit --format markdown
+.\run.bat                                      # Launch Configuration & Settings UI
+.\run.bat audit --format markdown              # Run CLI audit directly
 .\run.bat verify-restore --target app-restic
 .\run.bat init-config
 ```
 
 ```bash
 # Linux / macOS shell wrapper
-./run.sh
+./run.sh                                       # Launch Configuration & Settings UI
 ./run.sh audit --format markdown
 ./run.sh verify-restore --target app-restic
 ./run.sh init-config
