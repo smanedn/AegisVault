@@ -46,6 +46,36 @@ Almost nobody tests their restores until an incident happens. AegisVault ships w
 
 Requires **Python 3.11+** (tested on Python 3.12) and **zero packages**.
 
+### One-Command Runner (Default Config)
+
+Use the included runner scripts to start AegisVault immediately. If `aegisvault.toml` exists in the repository root, it is used automatically; otherwise the runner falls back to the bundled multi-backend demo configuration (`tests/fixtures/sample_aegisvault.toml`):
+
+```bash
+# Cross-platform (Windows, Linux, macOS)
+python run.py
+python run.py audit --format markdown
+python run.py verify-restore --target app-restic
+python run.py init-config
+```
+
+```powershell
+# Windows CMD / PowerShell (no ExecutionPolicy changes needed)
+.\run.bat
+.\run.bat audit --format markdown
+.\run.bat verify-restore --target app-restic
+.\run.bat init-config
+```
+
+```bash
+# Linux / macOS shell wrapper
+./run.sh
+./run.sh audit --format markdown
+./run.sh verify-restore --target app-restic
+./run.sh init-config
+```
+
+### Direct Python CLI
+
 ```bash
 # 1. Generate a starter configuration
 python -m aegisvault init-config --output aegisvault.toml
