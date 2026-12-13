@@ -93,6 +93,7 @@ class TestConfigurationUI(unittest.TestCase):
                 filedialog_mod=filedialog,
                 messagebox_mod=messagebox,
             )
+            self.assertIsNotNone(app._header_logo_img)
             self.assertEqual(len(app.config.targets), 4)
 
             # Edit threshold in tab 1 and apply

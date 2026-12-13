@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 .aegisvault/
+tests/fixtures/demo-ledger.json
 *.egg-info/
 dist/
 build/

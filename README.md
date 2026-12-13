@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" width="440" alt="AegisVault — Backup Resilience Auditor" />
+</p>
+
 # AegisVault
 
 **Backup Resilience Auditor for `restic`, `borg`, Proxmox Backup Server (PBS), and `rsync`.**

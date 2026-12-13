@@ -209,7 +209,10 @@ class AegisVaultApp:
         self.root.title(f"AegisVault v{__version__} — Backup Resilience Auditor")
         self.root.geometry("1160x760")
         self.root.minsize(940, 620)
+        self._window_icon_img: Any = None
+        self._header_logo_img: Any = None
 
+        self._load_brand_icons()
         self._configure_style()
         self._build_layout()
         self._populate_general_tab()
@@ -226,6 +229,31 @@ class AegisVaultApp:
             except Exception as exc:
                 self.messagebox.showwarning("Configuration Warning", f"Could not load '{path}':\n{exc}")
         return _default_blank_config(Path.cwd())
+
+    def _load_brand_icons(self) -> None:
+        assets_dir = Path(__file__).resolve().parent.parent / "assets"
+        ico_path = assets_dir / "aegisvault.ico"
+        png_64 = assets_dir / "icon-64.png"
+        png_32 = assets_dir / "icon-32.png"
+
+        if sys.platform.startswith("win") and ico_path.is_file():
+            try:
+                self.root.iconbitmap(default=str(ico_path))
+            except Exception:
+                pass
+
+        if png_64.is_file():
+            try:
+                self._window_icon_img = self.tk.PhotoImage(file=str(png_64))
+                self.root.iconphoto(True, self._window_icon_img)
+            except Exception:
+                self._window_icon_img = None
+
+        if png_32.is_file():
+            try:
+                self._header_logo_img = self.tk.PhotoImage(file=str(png_32))
+            except Exception:
+                self._header_logo_img = None
 
     def _configure_style(self) -> None:
         style = self.ttk.Style(self.root)
@@ -258,6 +286,8 @@ class AegisVaultApp:
         # Top banner
         header = ttk.Frame(self.root, style="Header.TFrame", padding=(14, 10))
         header.pack(fill="x")
+        if self._header_logo_img is not None:
+            ttk.Label(header, image=self._header_logo_img, style="HeaderTitle.TLabel").pack(side="left", padx=(0, 10))
         ttk.Label(header, text=f"AegisVault v{__version__}", style="HeaderTitle.TLabel").pack(side="left")
         ttk.Label(
             header,

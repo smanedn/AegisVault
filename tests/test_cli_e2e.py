@@ -47,6 +47,9 @@ class TestCLIEndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / "fixtures"
             shutil.copytree(FIXTURES, work)
+            existing_ledger = work / "demo-ledger.json"
+            if existing_ledger.exists():
+                existing_ledger.unlink()
             cfg_path = work / "sample_aegisvault.toml"
 
             # Before restore drill: app-restic has AV-RST-001 (CRITICAL) -> exit code 2
@@ -96,6 +99,9 @@ class TestCLIEndToEnd(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / "fixtures"
             shutil.copytree(FIXTURES, work)
+            existing_ledger = work / "demo-ledger.json"
+            if existing_ledger.exists():
+                existing_ledger.unlink()
             cfg_path = work / "sample_aegisvault.toml"
 
             code, out, _ = self._run_cli(
