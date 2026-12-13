@@ -1,0 +1,1 @@
+0 2 * * * root BORG_PASSPHRASE=supersecret borg create /var/backups/borg-local::db-{now} /var/lib/postgresql

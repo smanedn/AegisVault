@@ -1,2 +1,93 @@
 # AegisVault
 
+**Backup Resilience Auditor for `restic`, `borg`, Proxmox Backup Server (PBS), and `rsync`.**
+
+> Complementing **AegisInfra**: while AegisInfra audits infrastructure **exposure**, AegisVault audits data **resilience** and **recoverability**.
+
+AegisVault is built in **100% Python Standard Library (Python 3.11+)** with **zero external dependencies**. It runs out of the box on Linux, macOS, and Windows with no `pip install` required.
+
+---
+
+## What It Checks
+
+| Category | Rule IDs | What AegisVault Detects |
+| :--- | :--- | :--- |
+| **Freshness / RPO** | `AV-AGE-001` – `AV-AGE-003` | Missing snapshots, backups exceeding warn/high/critical RPO age thresholds, and failed recent backup jobs. |
+| **Encryption & Secrets** | `AV-ENC-001` – `AV-ENC-003` | Unencrypted repositories (Borg `mode=none` or `authenticated*`, PBS `crypt-mode=none`/`sign-only`, plaintext `rsync` targets), unencrypted transport (`rsync://`, HTTP), hardcoded passphrases in cron/scripts, overly permissive password files, unbacked Borg keyfiles, and disabled PBS TLS verification. |
+| **Isolation & 3-2-1** | `AV-LOC-001` – `AV-LOC-003` | Backups stored on the **same disk/partition/pool** as source data (e.g. `/dev/sda1` → `/dev/sda2`, `rpool/ROOT` → `rpool/backup`, same Windows drive), backups on the **same host**, and missing off-site copies/PBS sync jobs. |
+| **Retention** | `AV-RET-001` – `AV-RET-003` | Destructive mirrors (`rsync --delete` with no versioning/snapshots), missing `forget`/`prune`/retention schedules, and dangerously thin retention windows. |
+| **Restore Verification** | `AV-RST-001` – `AV-RST-004` | **Untested restores**, stale restore drills, integrity-check-only setups (e.g. `restic check` / PBS verify without ever testing file recovery), and failed restore drills. |
+| **Collection Health** | `AV-COL-001` | Broken credentials, unreachable APIs, or missing evidence bundles so blind spots never silently score `100/A`. |
+
+---
+
+## Supported Backends & Dual-Mode Collection
+
+Every backend supports both **live** probing (CLI/SSH/HTTPS API) and **offline/bundle** auditing (exported JSON, config files, cron/systemd units, logs — ideal for CI pipelines, air-gapped environments, and cross-platform testing):
+
+- **`restic`**: Parses `restic snapshots --json`, retention schedules (`forget`/`--prune`), `restic check` logs, and script credential hygiene.
+- **`borg` (BorgBackup)**: Parses `borg info --json`, `borg list --json`, raw Borg repository `config` INI files, encryption modes (`none`, `authenticated*`, `repokey*`, `keyfile*`), and `borg prune` / `borgmatic` schedules.
+- **`pbs` (Proxmox Backup Server)**: Queries the PBS REST API over HTTPS via Python's stdlib `urllib`/`ssl` (`PBSAPIToken` auth) or parses offline Proxmox `.cfg` files (`datastore.cfg`, `prune.cfg`, `verification.cfg`, `sync.cfg`) plus snapshot/task JSON exports.
+- **`rsync`**: Inspects cron jobs, systemd units, shell scripts, `rsnapshot.conf`, and logs to detect plaintext `rsync://` transport, unencrypted destinations, destructive `--delete` mirrors vs `--link-dest`/`--backup-dir`/filesystem snapshots, and job failures.
+
+---
+
+## Verifying That Restores Actually Work
+
+Almost nobody tests their restores until an incident happens. AegisVault ships with a **safe, non-destructive restore drill runner** and a **SHA-256 hash-chained Restore Ledger**:
+
+1. **Automated Sandbox Drill (`verify-restore`)**: Restores a configured canary file (or bounded sample) into an isolated `tempfile.TemporaryDirectory`, validates non-empty readability and optional SHA-256 hash / canary content match, measures **observed RTO**, cleans up the sandbox, and appends a tamper-evident attestation to the Restore Ledger.
+2. **Manual Drill Attestation (`ledger --record-manual`)**: Lets operators record full bare-metal / VM restore drills (e.g. quarterly Proxmox VM boot tests) with measured RTO and notes into the same hash-chained ledger.
+3. **Integrity Verification (`ledger --verify`)**: Validates the SHA-256 chain across every record to detect accidental or unauthorized tampering.
+
+---
+
+## Quick Start
+
+Requires **Python 3.11+** (tested on Python 3.12) and **zero packages**.
+
+```bash
+# 1. Generate a starter configuration
+python -m aegisvault init-config --output aegisvault.toml
+
+# 2. List all built-in audit rules
+python -m aegisvault rules
+
+# 3. Run the bundled multi-backend demo audit (offline fixtures)
+python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml
+
+# 4. Export machine-readable reports (JSON, Markdown, SARIF 2.1.0)
+python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --format json --output report.json
+python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --format markdown --output report.md
+python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --format sarif --output report.sarif
+
+# 5. Execute a safe sandbox restore drill and verify the ledger
+python -m aegisvault verify-restore --config tests/fixtures/sample_aegisvault.toml --target app-restic
+python -m aegisvault ledger --config tests/fixtures/sample_aegisvault.toml --verify
+```
+
+### Exit Codes
+
+- `0`: Audit passed (no findings at or above `--fail-on`, or all restore drills passed).
+- `1`: Configuration or runtime error.
+- `2`: Findings detected at or above `--fail-on` (default: `high`), ledger integrity failure, or failed restore drill.
+
+---
+
+## AegisInfra Integration
+
+Each target supports `asset_id`, `hostname`, `environment`, and `criticality`. The JSON reporter emits a stable schema (`schema_version: "1.0"`, `tool: "aegisvault"`, `domain: "resilience"`) containing an overall criticality-weighted **Resilience Score (0–100)**, **Grade (`A`–`F`)**, per-target summaries, and structured findings ready to correlate with AegisInfra exposure reports.
+
+---
+
+## Running Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).

@@ -1,0 +1,8 @@
+{
+  "encryption": {
+    "mode": "none"
+  },
+  "repository": {
+    "location": "/var/backups/borg-local"
+  }
+}

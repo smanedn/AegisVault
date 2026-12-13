@@ -1,0 +1,14 @@
+{
+  "data": [
+    {
+      "backup-type": "vm",
+      "backup-id": "101",
+      "backup-time": 1797156000,
+      "crypt-mode": "none",
+      "verification": {
+        "state": "ok",
+        "time": 1797159600
+      }
+    }
+  ]
+}

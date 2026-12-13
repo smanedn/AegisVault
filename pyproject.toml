@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aegisvault"
+version = "0.1.0"
+description = "Zero-dependency Backup Auditor for restic, borg, Proxmox Backup Server, and rsync."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Smane" }
+]
+dependencies = []
+
+[project.scripts]
+aegisvault = "aegisvault.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aegisvault*"]

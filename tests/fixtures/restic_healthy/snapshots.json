@@ -1,0 +1,9 @@
+[
+  {
+    "time": "2026-12-13T10:00:00.123456789Z",
+    "hostname": "app-01.internal",
+    "paths": ["/srv/app", "/etc"],
+    "short_id": "a1b2c3d4",
+    "id": "a1b2c3d4e5f600001111222233334444555566667777888899990000aaaabbbb"
+  }
+]
