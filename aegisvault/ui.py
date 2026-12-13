@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .config import EXAMPLE_CONFIG_TOML, load_config, save_config
+from .config import load_config, save_config
 from .engine import run_audit
 from .models import (
     AuditConfig,
@@ -20,7 +20,7 @@ from .models import (
     Severity,
     ThresholdsConfig,
 )
-from .reporters import render_json, render_markdown, render_sarif, render_terminal
+from .reporters import render_html, render_json, render_markdown, render_sarif, render_terminal
 from .restore import RestoreLedger, run_restore_drill
 
 BACKEND_OPTION_TEMPLATES: dict[str, dict[str, Any]] = {
@@ -508,8 +508,14 @@ class AegisVaultApp:
         def _sync_width(event: Any) -> None:
             canvas.itemconfigure(form_window, width=event.width)
 
+        def _on_mousewheel(event: Any) -> None:
+            if event.delta:
+                canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
         form.bind("<Configure>", _sync_scroll)
         canvas.bind("<Configure>", _sync_width)
+        canvas.bind("<Enter>", lambda _e: canvas.bind_all("<MouseWheel>", _on_mousewheel))
+        canvas.bind("<Leave>", lambda _e: canvas.unbind_all("<MouseWheel>"))
 
         form.columnconfigure(1, weight=1)
         form.columnconfigure(3, weight=1)
@@ -1079,9 +1085,10 @@ class AegisVaultApp:
                 return
         chosen = self.filedialog.asksaveasfilename(
             title="Export Audit Report",
-            defaultextension=".json",
-            initialfile="aegisvault-report.json",
+            defaultextension=".html",
+            initialfile="aegisvault-report.html",
             filetypes=[
+                ("Offline HTML report", "*.html"),
                 ("JSON report", "*.json"),
                 ("Markdown report", "*.md"),
                 ("SARIF 2.1.0 report", "*.sarif"),
@@ -1092,7 +1099,9 @@ class AegisVaultApp:
             return
         out_path = Path(chosen)
         ext = out_path.suffix.lower()
-        if ext == ".md":
+        if ext in (".html", ".htm"):
+            content = render_html(self.last_report)
+        elif ext == ".md":
             content = render_markdown(self.last_report)
         elif ext == ".sarif":
             content = render_sarif(self.last_report)

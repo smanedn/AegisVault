@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/Dependencies-Zero%20Stdlib-0f172a?style=for-the-badge" alt="Zero Dependencies" />
   <img src="https://img.shields.io/badge/Audits-Restic%20%7C%20Borg%20%7C%20PBS%20%7C%20Rsync-2563eb?style=for-the-badge" alt="Audits" />
-  <img src="https://img.shields.io/badge/Reports-JSON%20%7C%20Markdown%20%7C%20SARIF-0ea5e9?style=for-the-badge" alt="Reports" />
+  <img src="https://img.shields.io/badge/Reports-HTML%20%7C%20JSON%20%7C%20Markdown%20%7C%20SARIF-0ea5e9?style=for-the-badge" alt="Reports" />
 </p>
 
 **AegisVault** is a zero-dependency Backup Resilience Auditor for `restic`, `borg`, Proxmox Backup Server (PBS), and `rsync`.
@@ -97,7 +97,8 @@ python -m aegisvault rules
 # 3. Run the bundled multi-backend demo audit (offline fixtures)
 python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml
 
-# 4. Export machine-readable reports (JSON, Markdown, SARIF 2.1.0)
+# 4. Export machine-readable and standalone offline HTML reports
+python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --format html --output report.html
 python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --format json --output report.json
 python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --format markdown --output report.md
 python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --format sarif --output report.sarif
@@ -105,6 +106,10 @@ python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --form
 # 5. Execute a safe sandbox restore drill and verify the ledger
 python -m aegisvault verify-restore --config tests/fixtures/sample_aegisvault.toml --target app-restic
 python -m aegisvault ledger --config tests/fixtures/sample_aegisvault.toml --verify
+
+# 6. Run environment, config, asset, and ledger health check
+python healthcheck.py
+python -m aegisvault healthcheck --config tests/fixtures/sample_aegisvault.toml
 ```
 
 ### Exit Codes

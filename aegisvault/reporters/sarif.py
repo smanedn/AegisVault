@@ -88,7 +88,7 @@ def render_sarif(report: AuditReport, *, config_uri: str = "aegisvault.toml") ->
                     "driver": {
                         "name": "AegisVault",
                         "version": report.tool_version,
-                        "informationUri": "https://github.com/Smane/AegisVault",
+                        "informationUri": "https://github.com/smanedn/AegisVault",
                         "rules": rules_payload,
                     }
                 },

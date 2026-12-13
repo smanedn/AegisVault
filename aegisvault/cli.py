@@ -12,8 +12,9 @@ from typing import Sequence
 from . import __version__
 from .config import EXAMPLE_CONFIG_TOML, load_config
 from .engine import run_audit
+from .healthcheck import render_healthcheck_json, render_healthcheck_terminal, run_healthcheck
 from .models import RestoreDrillRecord, Severity, isoformat_utc, utc_now
-from .reporters import render_json, render_markdown, render_sarif, render_terminal
+from .reporters import render_html, render_json, render_markdown, render_sarif, render_terminal
 from .restore import RestoreLedger, run_restore_drill
 from .rules import list_rule_descriptors
 
@@ -32,7 +33,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("-t", "--target", action="append", dest="targets", help="Filter to specific target ID(s). Can be repeated.")
     p_audit.add_argument(
         "-f", "--format",
-        choices=("terminal", "json", "markdown", "sarif"),
+        choices=("terminal", "json", "markdown", "sarif", "html"),
         default="terminal",
         help="Output report format (default: terminal).",
     )
@@ -80,6 +81,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_ui = sub.add_parser("ui", help="Launch the interactive Configuration & Settings UI.")
     p_ui.add_argument("-c", "--config", default=None, help="Optional path to aegisvault.toml to open on startup.")
 
+    # healthcheck
+    p_hc = sub.add_parser("healthcheck", help="Verify Python runtime, assets, configuration, restore ledger, and backend CLI availability.")
+    p_hc.add_argument("-c", "--config", default=None, help="Optional path to aegisvault.toml to validate.")
+    p_hc.add_argument("-f", "--format", choices=("terminal", "json"), default="terminal", help="Output format.")
+
     return parser
 
 
@@ -96,6 +102,8 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         rendered = render_markdown(report)
     elif args.format == "sarif":
         rendered = render_sarif(report, config_uri=Path(args.config).name)
+    elif args.format == "html":
+        rendered = render_html(report)
     else:
         raise ValueError(f"Unsupported format: {args.format}")
 
@@ -266,6 +274,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             from .ui import launch_ui
 
             return launch_ui(args.config)
+        if args.command == "healthcheck":
+            report = run_healthcheck(config_path=args.config)
+            if args.format == "json":
+                sys.stdout.write(render_healthcheck_json(report))
+            else:
+                sys.stdout.write(render_healthcheck_terminal(report))
+            return 0 if report.overall_status != "unhealthy" else 2
         parser.print_help()
         return 1
     except (FileNotFoundError, ValueError) as exc:
