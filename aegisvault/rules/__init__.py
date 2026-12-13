@@ -53,9 +53,12 @@ ALL_RULES: tuple[BaseRule, ...] = (
 
 
 def list_rule_descriptors() -> list[RuleDescriptor]:
+    from ..correlation import COMPOUND_RULE_DESCRIPTORS
+
     descriptors: list[RuleDescriptor] = []
     for rule in ALL_RULES:
         descriptors.extend(rule.descriptors)
+    descriptors.extend(COMPOUND_RULE_DESCRIPTORS)
     return descriptors
 
 

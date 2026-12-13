@@ -8,7 +8,7 @@ from pathlib import Path
 
 import run as launcher
 from aegisvault.config import dump_config_toml, load_config, save_config
-from aegisvault.models import Severity
+from aegisvault.models import NotificationConfig, Severity
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -19,9 +19,23 @@ class TestConfigSerialization(unittest.TestCase):
         original.default_fail_on = Severity.CRITICAL
         original.thresholds.warn_age_hours = 12.0
         original.thresholds.restore_max_age_days = 60
-        # Give target 0 a custom threshold override
+        # Give target 0 a custom threshold override and host aliases
         original.targets[0].thresholds.critical_age_hours = 96.0
+        original.targets[0].host_aliases = ["10.10.0.5", "app-prod"]
         original.targets[0].options["password_env"] = "RESTIC_PASSWORD"
+        original.record_history = True
+        original.history_max_entries = 50
+        original.aegisinfra_reports = [str(FIXTURES / "aegisinfra_sample.json")]
+        original.notifications = [
+            NotificationConfig(
+                id="ops-discord",
+                type="discord",
+                enabled=True,
+                on="regression",
+                min_severity=Severity.HIGH,
+                options={"url_env": "AEGISVAULT_DISCORD_WEBHOOK"},
+            )
+        ]
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = Path(tmp) / "roundtrip.toml"
@@ -29,10 +43,18 @@ class TestConfigSerialization(unittest.TestCase):
             reloaded = load_config(out_path)
 
         self.assertEqual(reloaded.default_fail_on, Severity.CRITICAL)
+        self.assertTrue(reloaded.record_history)
+        self.assertEqual(reloaded.history_max_entries, 50)
+        self.assertEqual(len(reloaded.aegisinfra_reports), 1)
+        self.assertEqual(len(reloaded.notifications), 1)
+        self.assertEqual(reloaded.notifications[0].id, "ops-discord")
+        self.assertEqual(reloaded.notifications[0].on, "regression")
+        self.assertEqual(reloaded.notifications[0].options.get("url_env"), "AEGISVAULT_DISCORD_WEBHOOK")
         self.assertEqual(reloaded.thresholds.warn_age_hours, 12.0)
         self.assertEqual(reloaded.thresholds.restore_max_age_days, 60)
         self.assertEqual(len(reloaded.targets), len(original.targets))
         self.assertEqual(reloaded.targets[0].id, original.targets[0].id)
+        self.assertEqual(reloaded.targets[0].host_aliases, ["10.10.0.5", "app-prod"])
         self.assertEqual(reloaded.targets[0].thresholds.critical_age_hours, 96.0)
         self.assertEqual(reloaded.targets[0].options.get("password_env"), "RESTIC_PASSWORD")
         self.assertEqual(reloaded.targets[0].restore.canary_path, original.targets[0].restore.canary_path)
@@ -66,6 +88,14 @@ class TestLauncherRouting(unittest.TestCase):
 
         args2 = launcher.build_cli_args(["audit", "--config", "custom.toml"], quiet=True)
         self.assertEqual(args2, ["audit", "--config", "custom.toml"])
+
+        args3 = launcher.build_cli_args(["history", "--limit", "5"], quiet=True)
+        self.assertEqual(args3[0], "history")
+        self.assertIn("--config", args3)
+
+        args4 = launcher.build_cli_args(["notify-test", "--dry-run"], quiet=True)
+        self.assertEqual(args4[0], "notify-test")
+        self.assertIn("--config", args4)
 
 
 class TestConfigurationUI(unittest.TestCase):

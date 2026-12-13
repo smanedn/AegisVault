@@ -12,10 +12,14 @@ from .models import (
     AuditConfig,
     BackendType,
     BackupTargetConfig,
+    NotificationConfig,
     RestoreConfig,
     Severity,
     ThresholdsConfig,
 )
+
+VALID_NOTIFICATION_TYPES = ("discord", "slack", "ntfy", "gotify", "telegram", "webhook", "smtp")
+VALID_NOTIFICATION_TRIGGERS = ("always", "failure", "regression", "resolved")
 
 
 EXAMPLE_CONFIG_TOML = """# AegisVault — Backup Auditor Configuration
@@ -23,7 +27,11 @@ EXAMPLE_CONFIG_TOML = """# AegisVault — Backup Auditor Configuration
 
 [audit]
 ledger_path = ".aegisvault/restore-ledger.json"
+history_path = ".aegisvault/audit-history.jsonl"
+record_history = true
+history_max_entries = 200
 default_fail_on = "high"
+# aegisinfra_reports = ["aegisinfra-report.json"]
 
 [thresholds]
 warn_age_hours = 24
@@ -115,6 +123,17 @@ encrypted_at_rest = true
 [targets.options]
 job_files = ["/etc/cron.d/rsync-files"]
 log_files = ["/var/log/rsync-files.log"]
+
+# Optional notifications (secrets read from environment variables)
+# [[notifications]]
+# id = "ops-discord"
+# type = "discord"
+# enabled = true
+# on = "failure"       # "always" | "failure" | "regression" | "resolved"
+# min_severity = "high"
+#
+# [notifications.options]
+# url_env = "AEGISVAULT_DISCORD_WEBHOOK"
 """
 
 
@@ -171,6 +190,14 @@ def load_config(config_path: str | Path) -> AuditConfig:
 
     ledger_raw = str(audit_section.get("ledger_path", ".aegisvault/restore-ledger.json"))
     ledger_path = str(resolve_path(ledger_raw, base_dir))
+    history_raw = str(audit_section.get("history_path", ".aegisvault/audit-history.jsonl"))
+    history_path = str(resolve_path(history_raw, base_dir))
+    record_history = bool(audit_section.get("record_history", False))
+    history_max_entries = max(1, int(audit_section.get("history_max_entries", 200)))
+    raw_ai_reports = audit_section.get("aegisinfra_reports", [])
+    if isinstance(raw_ai_reports, str):
+        raw_ai_reports = [raw_ai_reports]
+    aegisinfra_reports = [str(resolve_path(str(p), base_dir)) for p in raw_ai_reports if str(p).strip()]
     default_fail_on = Severity.from_str(str(audit_section.get("default_fail_on", "high")))
 
     raw_targets = raw.get("targets", [])
@@ -223,6 +250,10 @@ def load_config(config_path: str | Path) -> AuditConfig:
         if isinstance(source_paths, str):
             source_paths = [source_paths]
 
+        host_aliases = entry.get("host_aliases", [])
+        if isinstance(host_aliases, str):
+            host_aliases = [host_aliases]
+
         target = BackupTargetConfig(
             id=target_id,
             name=str(entry.get("name", target_id)),
@@ -230,6 +261,7 @@ def load_config(config_path: str | Path) -> AuditConfig:
             mode=mode,
             asset_id=str(entry.get("asset_id", target_id)),
             hostname=hostname,
+            host_aliases=[str(a).strip() for a in host_aliases if str(a).strip()],
             environment=str(entry.get("environment", "production")),
             criticality=str(entry.get("criticality", "high")).lower(),
             source_paths=[str(p) for p in source_paths],
@@ -249,8 +281,55 @@ def load_config(config_path: str | Path) -> AuditConfig:
         )
         targets.append(target)
 
+    notifications: list[NotificationConfig] = []
+    raw_notifications = raw.get("notifications", [])
+    if isinstance(raw_notifications, list):
+        seen_notif_ids: set[str] = set()
+        reserved_notif_keys = {"id", "type", "enabled", "on", "min_severity", "options"}
+        for idx, n_entry in enumerate(raw_notifications):
+            if not isinstance(n_entry, dict):
+                raise ValueError(f"Notification entry #{idx + 1} must be a TOML table.")
+            nid = str(n_entry.get("id", "")).strip()
+            if not nid:
+                raise ValueError(f"Notification entry #{idx + 1} is missing required field 'id'.")
+            if nid in seen_notif_ids:
+                raise ValueError(f"Duplicate notification id '{nid}' in configuration.")
+            seen_notif_ids.add(nid)
+
+            ntype = str(n_entry.get("type", "")).strip().lower()
+            if ntype not in VALID_NOTIFICATION_TYPES:
+                valid_t = ", ".join(VALID_NOTIFICATION_TYPES)
+                raise ValueError(f"Notification '{nid}' has unsupported type '{ntype}'. Expected one of: {valid_t}")
+
+            trigger = str(n_entry.get("on", "failure")).strip().lower()
+            if trigger not in VALID_NOTIFICATION_TRIGGERS:
+                valid_on = ", ".join(VALID_NOTIFICATION_TRIGGERS)
+                raise ValueError(f"Notification '{nid}' has invalid 'on' trigger '{trigger}'. Expected one of: {valid_on}")
+
+            min_sev = Severity.from_str(str(n_entry.get("min_severity", "high")))
+            opts = dict(n_entry.get("options", {})) if isinstance(n_entry.get("options"), dict) else {}
+            for k, v in n_entry.items():
+                if k not in reserved_notif_keys and k not in opts:
+                    opts[k] = v
+
+            notifications.append(
+                NotificationConfig(
+                    id=nid,
+                    type=ntype,
+                    enabled=bool(n_entry.get("enabled", True)),
+                    on=trigger,
+                    min_severity=min_sev,
+                    options=opts,
+                )
+            )
+
     return AuditConfig(
         ledger_path=ledger_path,
+        history_path=history_path,
+        record_history=record_history,
+        history_max_entries=history_max_entries,
+        aegisinfra_reports=aegisinfra_reports,
+        notifications=notifications,
         default_fail_on=default_fail_on,
         thresholds=default_thresholds,
         targets=targets,
@@ -293,7 +372,15 @@ def dump_config_toml(config: AuditConfig, *, relative_to: Path | None = None) ->
         "",
         "[audit]",
         f"ledger_path = {_toml_value(_relative_or_original(config.ledger_path, relative_to))}",
+        f"history_path = {_toml_value(_relative_or_original(config.history_path, relative_to))}",
+        f"record_history = {_toml_value(config.record_history)}",
+        f"history_max_entries = {_toml_value(config.history_max_entries)}",
         f"default_fail_on = {_toml_value(config.default_fail_on.value)}",
+    ]
+    if config.aegisinfra_reports:
+        rel_reports = [_relative_or_original(p, relative_to) for p in config.aegisinfra_reports]
+        lines.append(f"aegisinfra_reports = {_toml_value(rel_reports)}")
+    lines.extend([
         "",
         "[thresholds]",
         f"warn_age_hours = {_toml_value(config.thresholds.warn_age_hours)}",
@@ -301,7 +388,7 @@ def dump_config_toml(config: AuditConfig, *, relative_to: Path | None = None) ->
         f"critical_age_hours = {_toml_value(config.thresholds.critical_age_hours)}",
         f"restore_max_age_days = {_toml_value(config.thresholds.restore_max_age_days)}",
         f"verify_max_age_days = {_toml_value(config.thresholds.verify_max_age_days)}",
-    ]
+    ])
 
     for t in config.targets:
         lines.append("")
@@ -314,6 +401,8 @@ def dump_config_toml(config: AuditConfig, *, relative_to: Path | None = None) ->
             lines.append(f"asset_id = {_toml_value(t.asset_id)}")
         if t.hostname:
             lines.append(f"hostname = {_toml_value(t.hostname)}")
+        if t.host_aliases:
+            lines.append(f"host_aliases = {_toml_value(t.host_aliases)}")
         if t.environment:
             lines.append(f"environment = {_toml_value(t.environment)}")
         if t.criticality:
@@ -402,6 +491,21 @@ def dump_config_toml(config: AuditConfig, *, relative_to: Path | None = None) ->
                 lines.append(f"sample_file_limit = {_toml_value(r.sample_file_limit)}")
             if r.timeout_seconds != 300:
                 lines.append(f"timeout_seconds = {_toml_value(r.timeout_seconds)}")
+
+    for n in config.notifications:
+        lines.append("")
+        lines.append("[[notifications]]")
+        lines.append(f"id = {_toml_value(n.id)}")
+        lines.append(f"type = {_toml_value(n.type)}")
+        lines.append(f"enabled = {_toml_value(n.enabled)}")
+        lines.append(f"on = {_toml_value(n.on)}")
+        lines.append(f"min_severity = {_toml_value(n.min_severity.value)}")
+        clean_n_opts = {k: v for k, v in n.options.items() if v is not None and v != "" and v != []}
+        if clean_n_opts:
+            lines.append("")
+            lines.append("[notifications.options]")
+            for k in sorted(clean_n_opts):
+                lines.append(f"{k} = {_toml_value(clean_n_opts[k])}")
 
     return "\n".join(lines) + "\n"
 

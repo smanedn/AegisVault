@@ -13,7 +13,9 @@ from . import __version__
 from .config import EXAMPLE_CONFIG_TOML, load_config
 from .engine import run_audit
 from .healthcheck import render_healthcheck_json, render_healthcheck_terminal, run_healthcheck
+from .history import AuditHistoryStore
 from .models import RestoreDrillRecord, Severity, isoformat_utc, utc_now
+from .notifications import dispatch_notifications
 from .reporters import render_html, render_json, render_markdown, render_sarif, render_terminal
 from .restore import RestoreLedger, run_restore_drill
 from .rules import list_rule_descriptors
@@ -45,6 +47,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Exit with code 2 when any finding meets or exceeds this severity (default: from config).",
     )
     p_audit.add_argument("--no-color", action="store_true", help="Disable ANSI colors in terminal output.")
+    p_audit.add_argument(
+        "--aegisinfra-report",
+        action="append",
+        dest="aegisinfra_reports",
+        help="Path to an AegisInfra JSON report for exposure x resilience correlation. Can be repeated.",
+    )
+    hist_grp = p_audit.add_mutually_exclusive_group()
+    hist_grp.add_argument("--record-history", action="store_true", default=None, help="Append this audit run to the drift history JSONL file.")
+    hist_grp.add_argument("--no-history", action="store_true", help="Do not record this audit run in the drift history JSONL file.")
+    p_audit.add_argument("--fail-on-regression", action="store_true", help="Exit with code 2 if audit drift shows a regression.")
+    p_audit.add_argument("--notify", action="store_true", help="Dispatch configured notifications matching trigger policies.")
+    p_audit.add_argument("--notify-dry-run", action="store_true", help="Evaluate notification rules and build payloads without sending.")
 
     # verify-restore
     p_verify = sub.add_parser("verify-restore", help="Execute a safe, non-destructive sandbox restore drill and update the restore ledger.")
@@ -86,12 +100,36 @@ def _build_parser() -> argparse.ArgumentParser:
     p_hc.add_argument("-c", "--config", default=None, help="Optional path to aegisvault.toml to validate.")
     p_hc.add_argument("-f", "--format", choices=("terminal", "json"), default="terminal", help="Output format.")
 
+    # history
+    p_hist = sub.add_parser("history", help="Inspect recent audit runs from the persistent JSONL drift history.")
+    p_hist.add_argument("-c", "--config", required=True, help="Path to aegisvault.toml configuration file.")
+    p_hist.add_argument("--limit", type=int, default=10, help="Maximum number of recent runs to display (default: 10).")
+    p_hist.add_argument("-f", "--format", choices=("terminal", "json"), default="terminal", help="Output format.")
+
+    # notify-test
+    p_notify = sub.add_parser("notify-test", help="Test configured notification channels against a live/demo audit.")
+    p_notify.add_argument("-c", "--config", required=True, help="Path to aegisvault.toml configuration file.")
+    p_notify.add_argument("--channel", action="append", dest="channels", help="Filter to specific notification channel ID(s).")
+    p_notify.add_argument("--dry-run", action="store_true", help="Build payloads and evaluate rules without sending HTTP/SMTP requests.")
+    p_notify.add_argument("-f", "--format", choices=("terminal", "json"), default="terminal", help="Output format.")
+
     return parser
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
-    report = run_audit(cfg, target_ids=args.targets)
+    rec_hist: bool | None = None
+    if args.record_history:
+        rec_hist = True
+    elif args.no_history:
+        rec_hist = False
+
+    report = run_audit(
+        cfg,
+        target_ids=args.targets,
+        aegisinfra_reports=args.aegisinfra_reports,
+        record_history=rec_hist,
+    )
 
     use_color = (not args.no_color) and (not args.output) and sys.stdout.isatty()
     if args.format == "terminal":
@@ -114,7 +152,24 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     else:
         sys.stdout.write(rendered)
 
+    if args.notify or args.notify_dry_run:
+        notif_results = dispatch_notifications(
+            cfg.notifications,
+            report,
+            dry_run=bool(args.notify_dry_run),
+        )
+        stream = sys.stdout if (args.format == "terminal" or args.output) else sys.stderr
+        if not notif_results:
+            stream.write("[Notifications] No notification channels configured.\n")
+        else:
+            for nr in notif_results:
+                state = "DRY-RUN" if nr.dry_run and nr.triggered else ("SENT" if nr.sent else ("SKIPPED" if not nr.triggered else "FAILED"))
+                stream.write(f"[Notify:{state}] {nr.channel_id} ({nr.channel_type}) - {nr.message}\n")
+
     if report.ledger_valid is False:
+        return 2
+
+    if args.fail_on_regression and report.drift and report.drift.regressed:
         return 2
 
     fail_on_raw = args.fail_on if args.fail_on is not None else cfg.default_fail_on.value
@@ -122,6 +177,10 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         return 0
     threshold = Severity.from_str(fail_on_raw)
     if any(f.severity.rank >= threshold.rank for f in report.findings):
+        return 2
+    if report.correlation and any(
+        cr.risk_level.rank >= threshold.rank for cr in report.correlation.compound_risks
+    ):
         return 2
     return 0
 
@@ -256,6 +315,62 @@ def _cmd_rules(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_history(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    store = AuditHistoryStore(cfg.history_path, max_entries=cfg.history_max_entries)
+    entries = store.load_entries(limit=args.limit)
+
+    if args.format == "json":
+        payload = {
+            "history_path": cfg.history_path,
+            "entry_count": len(entries),
+            "entries": entries,
+        }
+        sys.stdout.write(json.dumps(payload, indent=2) + "\n")
+    else:
+        sys.stdout.write(f"Audit History: {cfg.history_path} ({len(entries)} entry/entries shown)\n")
+        if not entries:
+            sys.stdout.write("  No audit history entries recorded yet. Run 'audit --record-history'.\n")
+            return 0
+        sys.stdout.write(f"{'TIMESTAMP':28s} {'SCORE':10s} {'TARGETS':8s} {'CRIT':6s} {'HIGH':6s} {'MED':6s}\n")
+        sys.stdout.write("-" * 72 + "\n")
+        for item in entries:
+            sev = item.get("severity_counts", {})
+            score_str = f"{item.get('resilience_score', 0)} ({item.get('grade', '?')})"
+            sys.stdout.write(
+                f"{str(item.get('generated_at', ''))[:28]:28s} {score_str:10s} "
+                f"{str(item.get('targets_audited', 0)):8s} "
+                f"{str(sev.get('critical', 0)):6s} {str(sev.get('high', 0)):6s} {str(sev.get('medium', 0)):6s}\n"
+            )
+    return 0
+
+
+def _cmd_notify_test(args: argparse.Namespace) -> int:
+    cfg = load_config(args.config)
+    report = run_audit(cfg, compare_history=True, record_history=False)
+    results = dispatch_notifications(
+        cfg.notifications,
+        report,
+        dry_run=bool(args.dry_run),
+        force=True,
+        channel_ids=args.channels,
+    )
+
+    if args.format == "json":
+        sys.stdout.write(json.dumps({"results": [r.to_dict() for r in results]}, indent=2) + "\n")
+    else:
+        if not results:
+            sys.stdout.write("No matching notification channels configured.\n")
+            return 0
+        for r in results:
+            tag = "DRY-RUN" if r.dry_run else ("SENT" if r.sent else "FAIL")
+            sys.stdout.write(f"[{tag}] {r.channel_id} ({r.channel_type}) | {r.message}\n")
+
+    if not args.dry_run and any(r.triggered and not r.sent for r in results):
+        return 2
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
@@ -281,6 +396,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             else:
                 sys.stdout.write(render_healthcheck_terminal(report))
             return 0 if report.overall_status != "unhealthy" else 2
+        if args.command == "history":
+            return _cmd_history(args)
+        if args.command == "notify-test":
+            return _cmd_notify_test(args)
         parser.print_help()
         return 1
     except (FileNotFoundError, ValueError) as exc:

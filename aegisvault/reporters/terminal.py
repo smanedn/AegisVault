@@ -60,6 +60,17 @@ def render_terminal(report: AuditReport, *, use_color: bool = True) -> str:
     )
     lines.append(f"Findings  : {sev_summary}")
 
+    if report.drift is not None:
+        d = report.drift
+        sign = "+" if d.score_delta >= 0 else ""
+        drift_txt = (
+            f"{sign}{d.score_delta} pts vs {d.previous_run_at} "
+            f"(+{len(d.new_findings)} new, -{len(d.resolved_findings)} resolved, "
+            f"{len(d.worsened_findings)} escalated)"
+        )
+        drift_col = "red" if d.regressed else ("green" if d.score_delta > 0 else "cyan")
+        lines.append(f"Drift     : {_color(drift_txt, drift_col, use_color)}")
+
     if report.ledger_valid is False:
         lines.append(
             _color("WARNING   : Restore ledger integrity check FAILED!", "red", use_color)
@@ -106,17 +117,52 @@ def render_terminal(report: AuditReport, *, use_color: bool = True) -> str:
     if not report.findings:
         lines.append("")
         lines.append(_color("No resilience findings detected. All audited backup targets passed.", "green", use_color))
-        return "\n".join(lines) + "\n"
+    else:
+        lines.append("")
+        lines.append(_color(f"Findings ({len(report.findings)})", "bold", use_color))
+        lines.append("-" * 96)
+        for finding in report.findings:
+            badge = _severity_badge(finding.severity, use_color)
+            lines.append(
+                f"{badge} {finding.rule_id} | {finding.target_id} ({finding.backend}) | {finding.title}"
+            )
+            lines.append(f"           Detail     : {finding.message}")
+            lines.append(f"           Remediation: {finding.remediation}")
 
-    lines.append("")
-    lines.append(_color(f"Findings ({len(report.findings)})", "bold", use_color))
-    lines.append("-" * 96)
-    for finding in report.findings:
-        badge = _severity_badge(finding.severity, use_color)
+    if report.correlation is not None:
+        corr = report.correlation
+        lines.append("")
         lines.append(
-            f"{badge} {finding.rule_id} | {finding.target_id} ({finding.backend}) | {finding.title}"
+            _color(
+                f"Compound Risks (AegisInfra x AegisVault) [{len(corr.compound_risks)}]",
+                "bold",
+                use_color,
+            )
         )
-        lines.append(f"           Detail     : {finding.message}")
-        lines.append(f"           Remediation: {finding.remediation}")
+        lines.append("-" * 96)
+        lines.append(
+            f"Sources: {', '.join(corr.aegisinfra_sources)} | Matched Targets: {corr.matched_targets}"
+        )
+        if corr.compound_risks:
+            for cr in corr.compound_risks:
+                badge = _severity_badge(cr.risk_level, use_color)
+                lines.append(
+                    f"{badge} {cr.risk_id} | {cr.target_id} ({cr.hostname}) | {cr.title}"
+                )
+                lines.append(f"           Summary    : {cr.summary}")
+                lines.append(f"           Remediation: {cr.remediation}")
+        else:
+            lines.append(_color("No compound exposure x resilience risks detected.", "green", use_color))
+
+        if corr.unmatched_exposure_hosts:
+            lines.append("")
+            lines.append(
+                _color(
+                    "Exposed AegisInfra hosts without backup coverage: "
+                    + ", ".join(corr.unmatched_exposure_hosts),
+                    "yellow",
+                    use_color,
+                )
+            )
 
     return "\n".join(lines) + "\n"

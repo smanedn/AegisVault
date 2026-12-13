@@ -1,0 +1,55 @@
+{
+  "timestamp": "2026-12-13T14:00:00Z",
+  "hostname": "db-01.internal",
+  "version": "1.0.0",
+  "summary": {
+    "CRITICAL": 1,
+    "HIGH": 2,
+    "MEDIUM": 1,
+    "LOW": 0,
+    "INFO": 0
+  },
+  "findings": [
+    {
+      "category": "Docker",
+      "target": "db-01.internal:2375",
+      "title": "Unauthenticated Docker daemon TCP socket exposed",
+      "description": "Docker API is reachable on TCP port 2375 without TLS client auth.",
+      "severity": "CRITICAL",
+      "remediation": "Disable tcp://0.0.0.0:2375 or enforce mTLS.",
+      "fix_id": "DOCKER_TCP_2375",
+      "fix_description": null
+    },
+    {
+      "category": "Network",
+      "target": "http://app-01.internal:8080",
+      "title": "Unencrypted HTTP administrative endpoint exposed",
+      "description": "Port 8080 serves plain HTTP without TLS.",
+      "severity": "HIGH",
+      "remediation": "Terminate TLS via reverse proxy.",
+      "fix_id": null,
+      "fix_description": null
+    },
+    {
+      "category": "Network",
+      "target": "10.0.0.50:2375",
+      "title": "Container socket bound to 0.0.0.0",
+      "description": "Exposed service bound to all interfaces on 10.0.0.50.",
+      "severity": "HIGH",
+      "remediation": "Bind service to 127.0.0.1.",
+      "fix_id": null,
+      "fix_description": null
+    },
+    {
+      "category": "Proxmox",
+      "target": "unprotected-web.internal/ct/205",
+      "title": "Privileged LXC container with firewall disabled",
+      "description": "LXC 205 runs privileged without Proxmox firewall enabled.",
+      "severity": "MEDIUM",
+      "remediation": "Convert to unprivileged container and enable firewall.",
+      "fix_id": null,
+      "fix_description": null
+    }
+  ],
+  "remediations": []
+}

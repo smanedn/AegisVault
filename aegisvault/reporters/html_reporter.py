@@ -49,6 +49,60 @@ def render_html(report: AuditReport) -> str:
         if report.ledger_valid is not False
         else '<span class="pill pill-crit">Restore Ledger: Integrity Failed</span>'
     )
+    drift_badge = ""
+    if report.drift is not None:
+        d = report.drift
+        sign = "+" if d.score_delta >= 0 else ""
+        pill_cls = "pill-crit" if d.regressed else "pill-ok"
+        drift_badge = (
+            f' <span class="pill {pill_cls}">Drift: {sign}{d.score_delta} pts '
+            f'(+{len(d.new_findings)} / -{len(d.resolved_findings)})</span>'
+        )
+
+    compound_section = ""
+    if report.correlation is not None:
+        corr = report.correlation
+        cr_cards: list[str] = []
+        for cr in corr.compound_risks:
+            lvl = cr.risk_level.value
+            hl_html = "".join(f"<li>{_esc(h)}</li>" for h in cr.exposure_highlights)
+            cr_cards.append(
+                f"<article class='finding-card sev-{_esc(lvl)}'>"
+                "<div class='finding-head'>"
+                f"<span class='badge badge-{_esc(lvl)}'>{_esc(lvl.upper())}</span>"
+                f"<code class='rule-id'>{_esc(cr.risk_id)}</code>"
+                f"<h3>{_esc(cr.title)}</h3>"
+                f"<span class='target-tag'>{_esc(cr.target_id)} ({_esc(cr.hostname)})</span>"
+                "</div>"
+                f"<p class='finding-meta'>Exposure: <code>{_esc(cr.exposure_severity.value.upper())}</code> "
+                f"({cr.exposure_count} finding(s)) &middot; Resilience: <code>{cr.resilience_score}/100 ({_esc(cr.resilience_grade)})</code></p>"
+                f"<p class='finding-msg'>{_esc(cr.summary)}</p>"
+                f"<ul class='sub'>{hl_html}</ul>"
+                f"<p class='finding-rem'><strong>Remediation:</strong> {_esc(cr.remediation)}</p>"
+                "</article>"
+            )
+        unmatched_html = ""
+        if corr.unmatched_exposure_hosts:
+            unmatched_html = (
+                "<p class='finding-msg'><strong>Exposed AegisInfra hosts without backup coverage:</strong> "
+                + ", ".join(f"<code>{_esc(h)}</code>" for h in corr.unmatched_exposure_hosts)
+                + "</p>"
+            )
+        inner_cr = (
+            "\n".join(cr_cards)
+            if cr_cards
+            else "<div class='empty-state'>No compound exposure &times; resilience risks detected.</div>"
+        )
+        compound_section = (
+            "<section>"
+            f"<h2>Compound Risks (AegisInfra &times; AegisVault) &mdash; {len(corr.compound_risks)}</h2>"
+            f"<p class='sub'>Matched targets: {corr.matched_targets} &middot; Sources: "
+            + ", ".join(f"<code>{_esc(s)}</code>" for s in corr.aegisinfra_sources)
+            + "</p>"
+            + unmatched_html
+            + inner_cr
+            + "</section>"
+        )
 
     target_rows: list[str] = []
     for t in report.targets:
@@ -234,7 +288,7 @@ def render_html(report: AuditReport) -> str:
     <div class="meta-right">
       <div>Generated: <code>{generated}</code></div>
       <div>Tool: AegisVault v{_esc(report.tool_version)} &middot; Domain: <code>{_esc(report.domain)}</code></div>
-      {ledger_badge}
+      {ledger_badge}{drift_badge}
     </div>
   </header>
 
@@ -279,6 +333,8 @@ def render_html(report: AuditReport) -> str:
       </tbody>
     </table>
   </section>
+
+  {compound_section}
 
   <section>
     <h2>Findings (<span id="visible-count">{len(report.findings)}</span> / {len(report.findings)})</h2>

@@ -3,7 +3,11 @@
 
 [audit]
 ledger_path = ".aegisvault/restore-ledger.json"
+history_path = ".aegisvault/audit-history.jsonl"
+record_history = true
+history_max_entries = 200
 default_fail_on = "high"
+# aegisinfra_reports = ["aegisinfra-report.json"]
 
 [thresholds]
 warn_age_hours = 24
@@ -95,3 +99,14 @@ encrypted_at_rest = true
 [targets.options]
 job_files = ["/etc/cron.d/rsync-files"]
 log_files = ["/var/log/rsync-files.log"]
+
+# Optional zero-dependency notifications (tokens/URLs loaded from environment variables)
+# [[notifications]]
+# id = "ops-discord"
+# type = "discord"     # "discord" | "slack" | "ntfy" | "gotify" | "telegram" | "webhook" | "smtp"
+# enabled = true
+# on = "failure"       # "always" | "failure" | "regression" | "resolved"
+# min_severity = "high"
+#
+# [notifications.options]
+# url_env = "AEGISVAULT_DISCORD_WEBHOOK"

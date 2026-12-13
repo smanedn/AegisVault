@@ -20,6 +20,7 @@ from .models import (
     Severity,
     ThresholdsConfig,
 )
+from .notifications import dispatch_notifications
 from .reporters import render_html, render_json, render_markdown, render_sarif, render_terminal
 from .restore import RestoreLedger, run_restore_drill
 
@@ -311,6 +312,7 @@ class AegisVaultApp:
         ttk.Button(toolbar, text="Run Audit", style="Accent.TButton", command=self._on_run_audit).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Verify Restore Drill", command=self._on_run_restore_drill).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Verify Ledger", command=self._on_verify_ledger).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Test Notifications", command=self._on_test_notifications).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Export Report...", command=self._on_export_report).pack(side="left", padx=3)
 
         # Notebook tabs
@@ -366,6 +368,23 @@ class AegisVaultApp:
             width=18,
         ).grid(row=2, column=1, sticky="w", padx=8, pady=4)
 
+        ttk.Label(card_audit, text="Audit History JSONL:", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=4)
+        self.var_history_path = tk.StringVar()
+        ttk.Entry(card_audit, textvariable=self.var_history_path).grid(row=3, column=1, sticky="ew", padx=8, pady=4)
+        ttk.Button(card_audit, text="Browse...", command=self._on_browse_history).grid(row=3, column=2, pady=4)
+
+        self.var_record_history = tk.BooleanVar()
+        ttk.Checkbutton(
+            card_audit,
+            text="Record audit runs to drift history automatically",
+            variable=self.var_record_history,
+        ).grid(row=4, column=1, sticky="w", padx=8, pady=4)
+
+        ttk.Label(card_audit, text="AegisInfra Report(s):", style="Card.TLabel").grid(row=5, column=0, sticky="w", pady=4)
+        self.var_aegisinfra_reports = tk.StringVar()
+        ttk.Entry(card_audit, textvariable=self.var_aegisinfra_reports).grid(row=5, column=1, sticky="ew", padx=8, pady=4)
+        ttk.Button(card_audit, text="Browse...", command=self._on_browse_aegisinfra).grid(row=5, column=2, pady=4)
+
         # Thresholds Card
         card_thresh = ttk.Frame(self.tab_general, style="Card.TFrame", padding=14)
         card_thresh.pack(fill="x", pady=(0, 12))
@@ -405,6 +424,9 @@ class AegisVaultApp:
     def _populate_general_tab(self) -> None:
         self.var_config_path.set(str(self.config_path or ""))
         self.var_ledger_path.set(self.config.ledger_path)
+        self.var_history_path.set(self.config.history_path)
+        self.var_record_history.set(bool(self.config.record_history))
+        self.var_aegisinfra_reports.set(", ".join(self.config.aegisinfra_reports))
         self.var_fail_on.set(self.config.default_fail_on.value)
         t = self.config.thresholds
         self.var_warn_age.set(str(t.warn_age_hours))
@@ -442,6 +464,11 @@ class AegisVaultApp:
         self.config.thresholds = new_defaults
         self.config.default_fail_on = fail_on
         self.config.ledger_path = self.var_ledger_path.get().strip() or ".aegisvault/restore-ledger.json"
+        self.config.history_path = self.var_history_path.get().strip() or ".aegisvault/audit-history.jsonl"
+        self.config.record_history = bool(self.var_record_history.get())
+        self.config.aegisinfra_reports = [
+            p.strip() for p in self.var_aegisinfra_reports.get().split(",") if p.strip()
+        ]
         self._set_status("Applied general audit settings and thresholds.")
         return True
 
@@ -527,6 +554,7 @@ class AegisVaultApp:
         self.tv_mode = tk.StringVar()
         self.tv_asset_id = tk.StringVar()
         self.tv_hostname = tk.StringVar()
+        self.tv_host_aliases = tk.StringVar()
         self.tv_env = tk.StringVar()
         self.tv_crit = tk.StringVar()
 
@@ -561,6 +589,9 @@ class AegisVaultApp:
         r += 1
         self._grid_entry(form, r, 0, "Asset ID:", self.tv_asset_id)
         self._grid_entry(form, r, 2, "Hostname:", self.tv_hostname)
+        r += 1
+        ttk.Label(form, text="Host Aliases (comma):", style="Card.TLabel").grid(row=r, column=0, sticky="w", pady=3)
+        ttk.Entry(form, textvariable=self.tv_host_aliases).grid(row=r, column=1, columnspan=3, sticky="ew", padx=6, pady=3)
         r += 1
         self._grid_combo(form, r, 0, "Environment:", self.tv_env, ("production", "staging", "development", "homelab"), readonly=False)
         self._grid_combo(form, r, 2, "Criticality:", self.tv_crit, ("critical", "high", "medium", "low"))
@@ -674,6 +705,7 @@ class AegisVaultApp:
         self.tv_mode.set(target.mode)
         self.tv_asset_id.set(target.asset_id)
         self.tv_hostname.set(target.hostname)
+        self.tv_host_aliases.set(", ".join(target.host_aliases))
         self.tv_env.set(target.environment)
         self.tv_crit.set(target.criticality)
 
@@ -740,6 +772,7 @@ class AegisVaultApp:
         target.mode = self.tv_mode.get().strip().lower() or "offline"
         target.asset_id = self.tv_asset_id.get().strip() or new_id
         target.hostname = self.tv_hostname.get().strip()
+        target.host_aliases = [a.strip() for a in self.tv_host_aliases.get().split(",") if a.strip()]
         target.environment = self.tv_env.get().strip() or "production"
         target.criticality = self.tv_crit.get().strip().lower() or "high"
 
@@ -1000,6 +1033,41 @@ class AegisVaultApp:
         if chosen:
             self.var_ledger_path.set(chosen)
 
+    def _on_browse_history(self) -> None:
+        chosen = self.filedialog.asksaveasfilename(
+            title="Select Audit History JSONL File",
+            defaultextension=".jsonl",
+            initialfile="audit-history.jsonl",
+            filetypes=[("JSONL files", "*.jsonl"), ("All files", "*.*")],
+        )
+        if chosen:
+            self.var_history_path.set(chosen)
+
+    def _on_browse_aegisinfra(self) -> None:
+        chosen = self.filedialog.askopenfilenames(
+            title="Select AegisInfra JSON Report(s)",
+            filetypes=[("JSON files", "*.json"), ("All files", "*.*")],
+        )
+        if chosen:
+            self.var_aegisinfra_reports.set(", ".join(chosen))
+
+    def _on_test_notifications(self) -> None:
+        if not self._commit_all_forms():
+            return
+        if not self.config.notifications:
+            self.messagebox.showinfo(
+                "No Notification Channels",
+                "No [[notifications]] channels are defined in the current TOML configuration.",
+            )
+            return
+        report = self.last_report or run_audit(self.config, compare_history=True, record_history=False)
+        results = dispatch_notifications(self.config.notifications, report, dry_run=True, force=True)
+        summary = "\n".join(
+            f"- {r.channel_id} ({r.channel_type}): {r.message}" for r in results
+        )
+        self.messagebox.showinfo("Notification Dry-Run Results", summary)
+        self._set_status(f"Tested {len(results)} notification channel(s) in dry-run mode.")
+
     def _on_browse_bundle(self) -> None:
         chosen = self.filedialog.askdirectory(title="Select Offline Bundle Directory")
         if chosen:
@@ -1115,10 +1183,17 @@ class AegisVaultApp:
     def _render_results(self, report: AuditReport) -> None:
         sev = report.severity_counts
         ledger_tag = "Ledger: OK" if report.ledger_valid is not False else "Ledger: TAMPERED"
+        extras: list[str] = [ledger_tag]
+        if report.drift is not None:
+            sign = "+" if report.drift.score_delta >= 0 else ""
+            extras.append(f"Drift: {sign}{report.drift.score_delta}")
+        if report.correlation is not None:
+            extras.append(f"Compound: {len(report.correlation.compound_risks)}")
         self.var_score_banner.set(
             f"Resilience Score: {report.resilience_score}/100 (Grade {report.grade})   |   "
             f"CRIT={sev.get('critical', 0)}  HIGH={sev.get('high', 0)}  "
-            f"MED={sev.get('medium', 0)}  LOW={sev.get('low', 0)}   |   {ledger_tag}"
+            f"MED={sev.get('medium', 0)}  LOW={sev.get('low', 0)}   |   "
+            + " | ".join(extras)
         )
 
         for item in self.res_target_tree.get_children():

@@ -21,6 +21,15 @@ def render_markdown(report: AuditReport) -> str:
     )
     if report.ledger_valid is False:
         lines.append("- **Restore Ledger Status:** FAILED integrity check")
+    if report.drift is not None:
+        d = report.drift
+        sign = "+" if d.score_delta >= 0 else ""
+        status_tag = "REGRESSED" if d.regressed else "STABLE/IMPROVED"
+        lines.append(
+            f"- **Drift vs `{d.previous_run_at}`:** **{sign}{d.score_delta} pts** "
+            f"(`{status_tag}` — +{len(d.new_findings)} new, -{len(d.resolved_findings)} resolved, "
+            f"{len(d.worsened_findings)} escalated)"
+        )
     lines.append("")
 
     lines.append("## Target Overview")
@@ -49,14 +58,40 @@ def render_markdown(report: AuditReport) -> str:
     lines.append("")
     if not report.findings:
         lines.append("No resilience findings detected.")
-        return "\n".join(lines) + "\n"
+    else:
+        for f in report.findings:
+            lines.append(f"### [{f.severity.value.upper()}] `{f.rule_id}` — {f.title}")
+            lines.append(f"- **Target:** `{f.target_id}` ({f.target_name}, `{f.backend}`)")
+            lines.append(f"- **Asset / Host:** `{f.asset_id}` / `{f.hostname}` (`{f.environment}`)")
+            lines.append(f"- **Detail:** {f.message}")
+            lines.append(f"- **Remediation:** {f.remediation}")
+            lines.append("")
 
-    for f in report.findings:
-        lines.append(f"### [{f.severity.value.upper()}] `{f.rule_id}` — {f.title}")
-        lines.append(f"- **Target:** `{f.target_id}` ({f.target_name}, `{f.backend}`)")
-        lines.append(f"- **Asset / Host:** `{f.asset_id}` / `{f.hostname}` (`{f.environment}`)")
-        lines.append(f"- **Detail:** {f.message}")
-        lines.append(f"- **Remediation:** {f.remediation}")
+    if report.correlation is not None:
+        corr = report.correlation
         lines.append("")
+        lines.append("## Compound Risks (AegisInfra × AegisVault)")
+        lines.append("")
+        lines.append(
+            f"- **AegisInfra Sources:** {', '.join(f'`{s}`' for s in corr.aegisinfra_sources)}"
+        )
+        lines.append(f"- **Matched Backup Targets:** {corr.matched_targets}")
+        if corr.unmatched_exposure_hosts:
+            lines.append(
+                "- **Exposed Hosts Without Backup Coverage:** "
+                + ", ".join(f"`{h}`" for h in corr.unmatched_exposure_hosts)
+            )
+        lines.append("")
+        if corr.compound_risks:
+            lines.append("| Risk | Level | Target | Host | Exposure | Resilience | Summary |")
+            lines.append("| :--- | :---: | :--- | :--- | :---: | :---: | :--- |")
+            for cr in corr.compound_risks:
+                lines.append(
+                    f"| `{cr.risk_id}` | **{cr.risk_level.value.upper()}** | `{cr.target_id}` | "
+                    f"`{cr.hostname}` | {cr.exposure_severity.value.upper()} ({cr.exposure_count}) | "
+                    f"{cr.resilience_score}/100 ({cr.resilience_grade}) | {cr.summary} |"
+                )
+        else:
+            lines.append("No compound exposure × resilience risks detected.")
 
     return "\n".join(lines) + "\n"

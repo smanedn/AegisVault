@@ -26,6 +26,7 @@ AegisVault is built in **100% Python Standard Library (Python 3.11+)** with **ze
 | **Isolation & 3-2-1** | `AV-LOC-001` – `AV-LOC-003` | Backups stored on the **same disk/partition/pool** as source data (e.g. `/dev/sda1` → `/dev/sda2`, `rpool/ROOT` → `rpool/backup`, same Windows drive), backups on the **same host**, and missing off-site copies/PBS sync jobs. |
 | **Retention** | `AV-RET-001` – `AV-RET-003` | Destructive mirrors (`rsync --delete` with no versioning/snapshots), missing `forget`/`prune`/retention schedules, and dangerously thin retention windows. |
 | **Restore Verification** | `AV-RST-001` – `AV-RST-004` | **Untested restores**, stale restore drills, integrity-check-only setups (e.g. `restic check` / PBS verify without ever testing file recovery), and failed restore drills. |
+| **Compound Risk (AegisInfra)** | `AV-CMP-001` – `AV-CMP-004` | Cross-references **AegisInfra** exposure reports with backup posture to flag exposed hosts that lack isolated, encrypted, or restore-verified backups, plus exposed hosts with zero backup coverage. |
 | **Collection Health** | `AV-COL-001` | Broken credentials, unreachable APIs, or missing evidence bundles so blind spots never silently score `100/A`. |
 
 ---
@@ -110,6 +111,11 @@ python -m aegisvault ledger --config tests/fixtures/sample_aegisvault.toml --ver
 # 6. Run environment, config, asset, and ledger health check
 python healthcheck.py
 python -m aegisvault healthcheck --config tests/fixtures/sample_aegisvault.toml
+
+# 7. Correlate exposure with AegisInfra + record drift history + test notifications
+python -m aegisvault audit --config tests/fixtures/sample_aegisvault.toml --aegisinfra-report tests/fixtures/aegisinfra_sample.json --record-history --notify-dry-run --fail-on none
+python -m aegisvault history --config tests/fixtures/sample_aegisvault.toml
+python -m aegisvault notify-test --config tests/fixtures/sample_aegisvault.toml --dry-run
 ```
 
 ### Exit Codes
@@ -120,9 +126,11 @@ python -m aegisvault healthcheck --config tests/fixtures/sample_aegisvault.toml
 
 ---
 
-## AegisInfra Integration
+## AegisInfra Integration, Drift History & Notifications
 
-Each target supports `asset_id`, `hostname`, `environment`, and `criticality`. The JSON reporter emits a stable schema (`schema_version: "1.0"`, `tool: "aegisvault"`, `domain: "resilience"`) containing an overall criticality-weighted **Resilience Score (0–100)**, **Grade (`A`–`F`)**, per-target summaries, and structured findings ready to correlate with AegisInfra exposure reports.
+- **Exposure × Resilience Correlation:** Pass `--aegisinfra-report <report.json>` (or configure `aegisinfra_reports` in `aegisvault.toml`) to cross-reference `smanedn/AegisInfra` exposure findings against backup targets via hostname, `source_host`, `asset_id`, and `host_aliases`. Compound risks (`AV-CMP-001`–`AV-CMP-004`) and exposed hosts without backup coverage appear across Terminal, JSON, Markdown, SARIF, and offline HTML reports.
+- **Persistent Drift History:** Enable `record_history = true` or pass `--record-history` to store compact audit snapshots in `.aegisvault/audit-history.jsonl`, compute score deltas and new/resolved/escalated findings, and gate CI pipelines with `--fail-on-regression`.
+- **Zero-Dependency Notifications:** Configure `[[notifications]]` in `aegisvault.toml` for **Discord**, **Slack**, **ntfy**, **Gotify**, **Telegram**, **Webhook** (with optional HMAC-SHA256 `X-AegisVault-Signature`), or **SMTP** (with HTML + plaintext email) using environment-variable secrets (`url_env`, `token_env`, `password_env`) and trigger policies (`always`, `failure`, `regression`, `resolved`).
 
 ---
 

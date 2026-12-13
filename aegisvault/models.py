@@ -149,6 +149,7 @@ class RuleCategory(str, Enum):
     RETENTION = "retention"
     RESTORE = "restore"
     COLLECTION = "collection"
+    COMPOUND = "compound"
 
 
 class EncryptionStatus(str, Enum):
@@ -314,6 +315,7 @@ class BackupTargetConfig:
     mode: str = "offline"  # "live" | "offline"
     asset_id: str = ""
     hostname: str = ""
+    host_aliases: list[str] = field(default_factory=list)
     environment: str = "production"
     criticality: str = "high"
     source_paths: list[str] = field(default_factory=list)
@@ -333,8 +335,125 @@ class BackupTargetConfig:
 
 
 @dataclass
+class NotificationConfig:
+    id: str
+    type: str  # "discord" | "slack" | "ntfy" | "gotify" | "telegram" | "webhook" | "smtp"
+    enabled: bool = True
+    on: str = "failure"  # "always" | "failure" | "regression" | "resolved"
+    min_severity: Severity = Severity.HIGH
+    options: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class ExposureFindingRef:
+    category: str
+    target: str
+    title: str
+    severity: Severity
+    source_hostname: str
+    description: str = ""
+    remediation: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "category": self.category,
+            "target": self.target,
+            "title": self.title,
+            "severity": self.severity.value,
+            "source_hostname": self.source_hostname,
+            "description": self.description,
+            "remediation": self.remediation,
+        }
+
+
+@dataclass
+class CompoundRisk:
+    risk_id: str
+    title: str
+    asset_id: str
+    hostname: str
+    target_id: str
+    target_name: str
+    risk_level: Severity
+    exposure_severity: Severity
+    exposure_count: int
+    exposure_highlights: list[str]
+    resilience_score: int
+    resilience_grade: str
+    resilience_gaps: list[str]
+    summary: str
+    remediation: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "risk_id": self.risk_id,
+            "title": self.title,
+            "asset_id": self.asset_id,
+            "hostname": self.hostname,
+            "target_id": self.target_id,
+            "target_name": self.target_name,
+            "risk_level": self.risk_level.value,
+            "exposure_severity": self.exposure_severity.value,
+            "exposure_count": self.exposure_count,
+            "exposure_highlights": list(self.exposure_highlights),
+            "resilience_score": self.resilience_score,
+            "resilience_grade": self.resilience_grade,
+            "resilience_gaps": list(self.resilience_gaps),
+            "summary": self.summary,
+            "remediation": self.remediation,
+        }
+
+
+@dataclass
+class CorrelationSummary:
+    aegisinfra_sources: list[str] = field(default_factory=list)
+    matched_targets: int = 0
+    unmatched_exposure_hosts: list[str] = field(default_factory=list)
+    compound_risks: list[CompoundRisk] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "aegisinfra_sources": list(self.aegisinfra_sources),
+            "matched_targets": self.matched_targets,
+            "unmatched_exposure_hosts": list(self.unmatched_exposure_hosts),
+            "compound_risks": [r.to_dict() for r in self.compound_risks],
+        }
+
+
+@dataclass
+class AuditDrift:
+    previous_run_at: str
+    previous_score: int
+    score_delta: int
+    previous_grade: str
+    new_findings: list[dict[str, Any]] = field(default_factory=list)
+    resolved_findings: list[dict[str, Any]] = field(default_factory=list)
+    worsened_findings: list[dict[str, Any]] = field(default_factory=list)
+    target_deltas: dict[str, int] = field(default_factory=dict)
+    regressed: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "previous_run_at": self.previous_run_at,
+            "previous_score": self.previous_score,
+            "score_delta": self.score_delta,
+            "previous_grade": self.previous_grade,
+            "new_findings": list(self.new_findings),
+            "resolved_findings": list(self.resolved_findings),
+            "worsened_findings": list(self.worsened_findings),
+            "target_deltas": dict(self.target_deltas),
+            "regressed": self.regressed,
+        }
+
+
+@dataclass
 class AuditConfig:
     ledger_path: str = ".aegisvault/restore-ledger.json"
+    history_path: str = ".aegisvault/audit-history.jsonl"
+    record_history: bool = False
+    history_max_entries: int = 200
+    aegisinfra_reports: list[str] = field(default_factory=list)
+    notifications: list[NotificationConfig] = field(default_factory=list)
     default_fail_on: Severity = Severity.HIGH
     thresholds: ThresholdsConfig = field(default_factory=ThresholdsConfig)
     targets: list[BackupTargetConfig] = field(default_factory=list)
@@ -454,6 +573,8 @@ class AuditReport:
     findings: list[Finding]
     ledger_valid: bool | None = None
     ledger_errors: list[str] = field(default_factory=list)
+    correlation: CorrelationSummary | None = None
+    drift: AuditDrift | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -469,6 +590,8 @@ class AuditReport:
             "category_counts": self.category_counts,
             "ledger_valid": self.ledger_valid,
             "ledger_errors": self.ledger_errors,
+            "correlation": self.correlation.to_dict() if self.correlation else None,
+            "drift": self.drift.to_dict() if self.drift else None,
             "targets": [t.to_dict() for t in self.targets],
             "findings": [f.to_dict() for f in self.findings],
         }

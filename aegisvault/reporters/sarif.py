@@ -79,6 +79,41 @@ def render_sarif(report: AuditReport, *, config_uri: str = "aegisvault.toml") ->
             }
         )
 
+    if report.correlation:
+        for cr in report.correlation.compound_risks:
+            results_payload.append(
+                {
+                    "ruleId": cr.risk_id,
+                    "level": _sarif_level(cr.risk_level),
+                    "message": {
+                        "text": f"[{cr.target_id}] {cr.summary} Remediation: {cr.remediation}"
+                    },
+                    "locations": [
+                        {
+                            "physicalLocation": {
+                                "artifactLocation": {"uri": config_uri},
+                            },
+                            "logicalLocations": [
+                                {
+                                    "name": cr.target_id,
+                                    "fullyQualifiedName": f"{cr.asset_id}/{cr.target_id}",
+                                    "kind": "compound-risk",
+                                }
+                            ],
+                        }
+                    ],
+                    "properties": {
+                        "severity": cr.risk_level.value,
+                        "category": "compound",
+                        "asset_id": cr.asset_id,
+                        "hostname": cr.hostname,
+                        "exposure_severity": cr.exposure_severity.value,
+                        "exposure_count": cr.exposure_count,
+                        "resilience_score": cr.resilience_score,
+                    },
+                }
+            )
+
     sarif_doc = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",

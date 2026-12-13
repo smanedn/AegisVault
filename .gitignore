@@ -3,6 +3,7 @@ __pycache__/
 *$py.class
 .aegisvault/
 tests/fixtures/demo-ledger.json
+tests/fixtures/*.jsonl
 *.egg-info/
 dist/
 build/

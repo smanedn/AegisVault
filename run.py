@@ -25,7 +25,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent
 LOCAL_CONFIG = REPO_ROOT / "aegisvault.toml"
 DEMO_CONFIG = REPO_ROOT / "tests" / "fixtures" / "sample_aegisvault.toml"
-CONFIG_COMMANDS = {"audit", "verify-restore", "ledger", "ui"}
+CONFIG_COMMANDS = {"audit", "verify-restore", "ledger", "ui", "history", "notify-test"}
 
 
 def _has_config_flag(args: list[str]) -> bool:

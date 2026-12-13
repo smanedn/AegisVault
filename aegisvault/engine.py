@@ -7,6 +7,8 @@ from typing import Iterable
 
 from . import __version__
 from .collectors import collect_target
+from .correlation import correlate_with_aegisinfra
+from .history import AuditHistoryStore, compute_drift
 from .models import (
     AuditConfig,
     AuditReport,
@@ -69,6 +71,9 @@ def run_audit(
     *,
     target_ids: Iterable[str] | None = None,
     now: datetime | None = None,
+    aegisinfra_reports: Iterable[str] | None = None,
+    compare_history: bool = True,
+    record_history: bool | None = None,
 ) -> AuditReport:
     """Execute a full backup resilience audit across configured targets."""
     audit_now = now or utc_now()
@@ -122,7 +127,7 @@ def run_audit(
     overall_score = compute_overall_score(target_results)
     overall_grade = score_to_grade(overall_score)
 
-    return AuditReport(
+    report = AuditReport(
         schema_version="1.0",
         tool="aegisvault",
         tool_version=__version__,
@@ -138,3 +143,22 @@ def run_audit(
         ledger_valid=ledger_valid,
         ledger_errors=ledger_errors,
     )
+
+    ai_paths = list(config.aegisinfra_reports)
+    if aegisinfra_reports:
+        for p in aegisinfra_reports:
+            if p not in ai_paths:
+                ai_paths.append(p)
+    if ai_paths:
+        report.correlation = correlate_with_aegisinfra(report, targets, ai_paths)
+
+    history_store = AuditHistoryStore(config.history_path, max_entries=config.history_max_entries)
+    if compare_history:
+        previous = history_store.latest_entry()
+        report.drift = compute_drift(report, previous)
+
+    should_record = config.record_history if record_history is None else bool(record_history)
+    if should_record:
+        history_store.append(report)
+
+    return report
