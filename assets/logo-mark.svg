@@ -1,36 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="AegisVault Logo">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="AegisVault Emblem">
   <defs>
-    <linearGradient id="av-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0F172A"/>
-      <stop offset="100%" stop-color="#1E293B"/>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e293b" />
     </linearGradient>
-    <linearGradient id="av-accent" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2DD4BF"/>
-      <stop offset="100%" stop-color="#0D9488"/>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#2563eb" />
     </linearGradient>
   </defs>
 
-  <!-- Rounded dark slate app badge -->
-  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#av-bg)" stroke="#334155" stroke-width="3"/>
+  <!-- Rounded dark slate backing matching AegisInfra -->
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#0f172a" stroke="#1e293b" stroke-width="5" />
 
-  <!-- Minimal geometric shield -->
-  <path
-    d="M128 42
-       L196 68
-       V124
-       C196 168 166 198 128 214
-       C90 198 60 168 60 124
-       V68
-       Z"
-    fill="none"
-    stroke="#F8FAFC"
-    stroke-width="14"
-    stroke-linejoin="round"
-    stroke-linecap="round"
-  />
+  <!-- Shield Emblem (scaled cleanly from AegisInfra's exact silhouette) -->
+  <path d="M128 38 L203 65.5 V123 C203 170.5 168 203 128 218 C88 203 53 170.5 53 123 V65.5 Z"
+        fill="url(#shieldGrad)" stroke="url(#accentGrad)" stroke-width="8" stroke-linejoin="round" />
 
-  <!-- Minimal vault core (ring + lock bolt) -->
-  <circle cx="128" cy="118" r="22" fill="url(#av-accent)"/>
-  <circle cx="128" cy="118" r="9" fill="#0F172A"/>
-  <rect x="122" y="134" width="12" height="28" rx="6" fill="url(#av-accent)"/>
+  <!-- Vault Wheel inside Shield -->
+  <circle cx="128" cy="123" r="40" fill="#1e293b" stroke="#38bdf8" stroke-width="5.5" />
+  <line x1="128" y1="93" x2="128" y2="108" stroke="#94a3b8" stroke-width="5.5" stroke-linecap="round" />
+  <line x1="128" y1="138" x2="128" y2="153" stroke="#94a3b8" stroke-width="5.5" stroke-linecap="round" />
+  <line x1="98" y1="123" x2="113" y2="123" stroke="#94a3b8" stroke-width="5.5" stroke-linecap="round" />
+  <line x1="143" y1="123" x2="158" y2="123" stroke="#94a3b8" stroke-width="5.5" stroke-linecap="round" />
+  <circle cx="128" cy="123" r="15" fill="#0f172a" stroke="#2563eb" stroke-width="5.5" />
+  <circle cx="128" cy="123" r="5.8" fill="#38bdf8" />
 </svg>

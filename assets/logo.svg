@@ -1,45 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 140" width="560" height="140" role="img" aria-label="AegisVault — Backup Resilience Auditor">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 110" width="420" height="110" role="img" aria-label="AegisVault Logo">
   <defs>
-    <linearGradient id="av-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0F172A"/>
-      <stop offset="100%" stop-color="#1E293B"/>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e293b" />
     </linearGradient>
-    <linearGradient id="av-accent" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#2DD4BF"/>
-      <stop offset="100%" stop-color="#0D9488"/>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#2563eb" />
     </linearGradient>
   </defs>
 
-  <!-- Dark sleek horizontal banner -->
-  <rect x="2" y="2" width="556" height="136" rx="22" fill="url(#av-bg)" stroke="#334155" stroke-width="2"/>
+  <!-- Rounded dark pill backing so logo & text stay crisp on both GitHub light & dark themes -->
+  <rect x="4" y="6" width="412" height="98" rx="18" fill="#0f172a" stroke="#1e293b" stroke-width="2" />
 
-  <!-- Emblem (scaled 0.42x, placed at left) -->
-  <g transform="translate(24, 16) scale(0.42)">
-    <rect x="8" y="8" width="240" height="240" rx="52" fill="#0B1220" stroke="#334155" stroke-width="4"/>
-    <path
-      d="M128 42
-         L196 68
-         V124
-         C196 168 166 198 128 214
-         C90 198 60 168 60 124
-         V68
-         Z"
-      fill="none"
-      stroke="#F8FAFC"
-      stroke-width="14"
-      stroke-linejoin="round"
-      stroke-linecap="round"
-    />
-    <circle cx="128" cy="118" r="22" fill="url(#av-accent)"/>
-    <circle cx="128" cy="118" r="9" fill="#0B1220"/>
-    <rect x="122" y="134" width="12" height="28" rx="6" fill="url(#av-accent)"/>
-  </g>
+  <!-- Cybersecurity Shield Emblem (matching AegisInfra geometry) -->
+  <path d="M56 20 L86 31 V54 C86 73 72 86 56 92 C40 86 26 73 26 54 V31 Z"
+        fill="url(#shieldGrad)" stroke="url(#accentGrad)" stroke-width="3" stroke-linejoin="round" />
 
-  <!-- Wordmark -->
-  <text x="152" y="76" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, Roboto, sans-serif" font-size="44" font-weight="700" letter-spacing="-0.5" fill="#F8FAFC">
-    Aegis<tspan fill="#2DD4BF">Vault</tspan>
+  <!-- Vault Wheel inside Shield -->
+  <circle cx="56" cy="54" r="16" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+  <line x1="56" y1="42" x2="56" y2="48" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" />
+  <line x1="56" y1="60" x2="56" y2="66" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" />
+  <line x1="44" y1="54" x2="50" y2="54" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" />
+  <line x1="62" y1="54" x2="68" y2="54" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" />
+  <circle cx="56" cy="54" r="6" fill="#0f172a" stroke="#2563eb" stroke-width="2" />
+  <circle cx="56" cy="54" r="2.2" fill="#38bdf8" />
+
+  <!-- Brand Typography -->
+  <text x="106" y="58" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        font-size="34" font-weight="800" letter-spacing="-0.5" fill="#f8fafc">
+    Aegis<tspan fill="#38bdf8">Vault</tspan>
   </text>
-  <text x="154" y="104" font-family="Segoe UI, Inter, -apple-system, BlinkMacSystemFont, Roboto, sans-serif" font-size="13" font-weight="600" letter-spacing="2.4" fill="#94A3B8">
+  <text x="108" y="79" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+        font-size="11.5" font-weight="600" letter-spacing="1.6" fill="#94a3b8">
     BACKUP RESILIENCE AUDITOR
   </text>
 </svg>

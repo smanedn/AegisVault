@@ -1,10 +1,15 @@
 <p align="center">
-  <img src="assets/logo.svg" width="440" alt="AegisVault — Backup Resilience Auditor" />
+  <img src="assets/logo.svg" alt="AegisVault Logo" width="420" />
 </p>
 
-# AegisVault
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Dependencies-Zero%20Stdlib-0f172a?style=for-the-badge" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/Audits-Restic%20%7C%20Borg%20%7C%20PBS%20%7C%20Rsync-2563eb?style=for-the-badge" alt="Audits" />
+  <img src="https://img.shields.io/badge/Reports-JSON%20%7C%20Markdown%20%7C%20SARIF-0ea5e9?style=for-the-badge" alt="Reports" />
+</p>
 
-**Backup Resilience Auditor for `restic`, `borg`, Proxmox Backup Server (PBS), and `rsync`.**
+**AegisVault** is a zero-dependency Backup Resilience Auditor for `restic`, `borg`, Proxmox Backup Server (PBS), and `rsync`.
 
 > Complementing **AegisInfra**: while AegisInfra audits infrastructure **exposure**, AegisVault audits data **resilience** and **recoverability**.
 
